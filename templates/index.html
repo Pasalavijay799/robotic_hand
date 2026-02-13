@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Arm Control</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.9.1/nipplejs.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f0f4f8;color:#1e293b;font-family:'Inter',system-ui,sans-serif}
+.container{max-width:720px;margin:0 auto;padding:20px 16px 100px}
+
+/* Header */
+.header{background:linear-gradient(135deg,#1e40af,#3b82f6);border-radius:16px;padding:20px 24px;margin-bottom:20px;color:#fff;display:flex;justify-content:space-between;align-items:center}
+.header h1{font-size:1.5em;font-weight:700;letter-spacing:-.5px}
+.header .logo{font-size:2em}
+
+/* Status bar */
+.status-bar{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.status-bar span{font-size:.95em;font-weight:500;color:#475569}
+#status-text{color:#1e40af;font-weight:600}
+
+/* Cards */
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card-title{font-size:.85em;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+
+/* Joystick + side panel layout */
+.joy-panel{display:flex;gap:16px;align-items:stretch}
+.joy-left{flex:1;display:flex;justify-content:center;align-items:center;min-height:260px;position:relative;touch-action:none}
+#joy{width:220px;height:220px;position:relative;touch-action:none}
+.joy-right{width:140px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.joy-right button{width:100%;font-size:.78em;padding:10px 6px}
+
+/* Floating Home Button */
+.home-btn-float{position:fixed;left:20px;bottom:30px;z-index:9999;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#1e40af,#3b82f6);color:#fff;font-size:1.4em;font-weight:700;border:4px solid #fff;box-shadow:0 4px 20px rgba(30,64,175,.4);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;transition:transform .15s}
+.home-btn-float:hover{transform:scale(1.08);box-shadow:0 6px 28px rgba(30,64,175,.5)}
+.home-btn-float:active{transform:scale(.95)}
+
+/* Labels */
+.label{font-size:.9em;font-weight:500;color:#334155;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center}
+.slider-value{font-size:.8em;color:#94a3b8;font-weight:600}
+
+/* Sliders */
+input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:3px;background:#e2e8f0;outline:none;margin-bottom:14px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#3b82f6;cursor:pointer;border:3px solid #fff;box-shadow:0 1px 4px rgba(59,130,246,.4)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#3b82f6;cursor:pointer;border:3px solid #fff}
+
+/* Buttons */
+button{padding:10px 18px;font-size:.85em;border-radius:10px;border:1.5px solid #cbd5e1;background:#fff;color:#1e293b;font-weight:600;cursor:pointer;transition:all .15s ease}
+button:hover{background:#f1f5f9;border-color:#94a3b8}
+button:active{background:#e2e8f0;transform:scale(.97)}
+.btn-primary{background:#3b82f6;color:#fff;border-color:#3b82f6}
+.btn-primary:hover{background:#2563eb;border-color:#2563eb}
+.btn-primary:active{background:#1d4ed8}
+.btn-success{background:#10b981;color:#fff;border-color:#10b981}
+.btn-success:hover{background:#059669}
+.btn-danger{background:#ef4444;color:#fff;border-color:#ef4444}
+.btn-danger:hover{background:#dc2626}
+.btn-warning{background:#f59e0b;color:#fff;border-color:#f59e0b}
+.btn-warning:hover{background:#d97706}
+
+/* Button rows */
+.btn-row{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.btn-row-left{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;margin-bottom:10px}
+.calib-btns button{padding:5px 10px;font-size:.72em;min-width:auto}
+
+/* Limit text */
+.limit-text{font-size:.75em;color:#94a3b8;font-weight:500;margin-left:auto;padding-left:8px}
+
+/* Floating Emergency Button */
+.emergency-btn{position:fixed;right:20px;bottom:30px;z-index:9999;width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#dc2626,#ef4444);color:#fff;font-size:.7em;font-weight:800;border:4px solid #fff;box-shadow:0 4px 20px rgba(220,38,38,.5);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;transition:transform .15s;text-transform:uppercase;letter-spacing:.5px}
+.emergency-btn:hover{transform:scale(1.08);box-shadow:0 6px 28px rgba(220,38,38,.6)}
+.emergency-btn:active{transform:scale(.95)}
+/* Record indicator inline */
+.rec-inline{text-align:center;margin-top:6px;min-height:20px}
+
+/* Collision warning */
+.collision-box{background:#fef2f2;border:1.5px solid #fca5a5;border-radius:10px;padding:12px;margin-bottom:16px;text-align:center;display:none}
+.collision-box.show{display:block}
+.collision-box .warn{color:#dc2626;font-weight:700;font-size:.95em}
+.collision-box .tip{color:#9ca3af;font-size:.8em;margin-top:4px}
+
+/* Record indicator */
+.record-dot{display:inline-block;width:10px;height:10px;background:#ef4444;border-radius:50%;margin-right:6px;animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* Multi-joint */
+.multi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.multi-item{display:flex;flex-direction:column;align-items:center;gap:4px}
+.multi-item span{font-size:.75em;color:#64748b;font-weight:600}
+.multi-item input[type=number]{width:64px;padding:6px 8px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.9em;text-align:center;font-weight:600;color:#1e293b;background:#f8fafc}
+
+/* Progress */
+progress{width:100%;height:6px;border-radius:3px;appearance:none}
+progress::-webkit-progress-bar{background:#e2e8f0;border-radius:3px}
+progress::-webkit-progress-value{background:#3b82f6;border-radius:3px}
+
+/* Auto Pick form */
+.pick-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick-field{display:flex;flex-direction:column;gap:3px}
+.pick-field label{font-size:.78em;font-weight:600;color:#475569}
+.pick-field input[type=number]{padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.9em;font-weight:600;color:#1e293b;background:#f8fafc;text-align:center}
+.pick-hint{font-size:.68em;color:#94a3b8}
+
+/* Responsive */
+@media(max-width:600px){
+  .container{padding:10px 8px 100px}
+  .header{padding:14px 16px;border-radius:12px}
+  .header h1{font-size:1.15em}
+  .card{padding:12px;margin-bottom:10px}
+  .joy-container{min-height:200px}
+  #joy{width:170px;height:170px}
+  button{padding:7px 12px;font-size:.78em}
+  .multi-grid{grid-template-columns:repeat(2,1fr)}
+  .emergency-btn{width:60px;height:60px;font-size:.6em;right:12px;bottom:16px}
+  .home-btn-float{width:54px;height:54px;font-size:1.1em;left:12px;bottom:16px}
+  .joy-panel{flex-direction:column;align-items:center}
+  .joy-left{min-height:200px}
+  #joy{width:170px;height:170px}
+  .joy-right{width:100%;flex-direction:row;flex-wrap:wrap;justify-content:center}
+  .joy-right button{width:auto;flex:1;min-width:100px}
+  .pick-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Floating Emergency Stop Button -->
+<button class="emergency-btn" onclick="emergencyStop()">E-STOP</button>
+<!-- Floating Home Button -->
+<button class="home-btn-float" onclick="setPreset('home')" title="Home">🏠</button>
+
+<div class="container">
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <h1>Robot Arm Dashboard</h1>
+      <span style="font-size:.8em;opacity:.8">Real-time Control Panel</span>
+    </div>
+    <span class="logo">🤖</span>
+  </div>
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span id="status-text">Status: Ready</span>
+    <span id="speed-text">Speed: 1.0x</span>
+  </div>
+
+  <!-- Collision Warning -->
+  <div class="collision-box" id="collision-box">
+    <div class="warn" id="collision-warning">⚠️ Collision detected! Move blocked.</div>
+    <div class="tip">Try a different position or reset to HOME.</div>
+  </div>
+
+  <!-- Joystick + Record Side Panel -->
+  <div class="card">
+    <div class="card-title">Joystick Control</div>
+    <div class="joy-panel">
+      <div class="joy-left">
+        <div id="joy"></div>
+      </div>
+      <div class="joy-right">
+        <button class="btn-danger" onclick="startRecording()">⏺ Record</button>
+        <button onclick="stopRecording()">⏹ Stop Rec</button>
+        <button class="btn-success" onclick="setPreset('open')">✋ Open</button>
+        <button class="btn-warning" onclick="setPreset('close')">✊ Close</button>
+        <div class="rec-inline">
+          <span id="record-indicator" style="display:none"><span class="record-dot"></span><span style="color:#dc2626;font-weight:600;font-size:.75em">REC</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Speed -->
+  <div class="card">
+    <div class="label">Speed <span class="slider-value" id="speed-value">1.0</span></div>
+    <input type="range" min="0.2" max="2" step="0.1" value="1" id="speed-slider">
+  </div>
+
+  <!-- Joint Sliders with Calibration -->
+  <div class="card">
+    <div class="card-title">Joint Control &amp; Calibration</div>
+    <div id="calib-errors" style="color:#dc2626;font-weight:600;margin-bottom:10px;display:none;font-size:.85em"></div>
+
+    <div class="label">Gripper <span class="slider-value" id="val-0">-</span><span class="limit-text" id="limit-0">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-0">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(0,'lower')">Set Min</button>
+      <button onclick="setLimit(0,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(0)">Save</button>
+    </div>
+
+    <div class="label">Wrist Pitch <span class="slider-value" id="val-1">-</span><span class="limit-text" id="limit-1">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-1">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(1,'lower')">Set Min</button>
+      <button onclick="setLimit(1,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(1)">Save</button>
+    </div>
+
+    <div class="label">Wrist Roll <span class="slider-value" id="val-2">-</span><span class="limit-text" id="limit-2">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-2">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(2,'lower')">Set Min</button>
+      <button onclick="setLimit(2,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(2)">Save</button>
+    </div>
+
+    <div class="label">Elbow <span class="slider-value" id="val-3">-</span><span class="limit-text" id="limit-3">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-3">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(3,'lower')">Set Min</button>
+      <button onclick="setLimit(3,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(3)">Save</button>
+    </div>
+
+    <div class="label">Shoulder <span class="slider-value" id="val-4">-</span><span class="limit-text" id="limit-4">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-4">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(4,'lower')">Set Min</button>
+      <button onclick="setLimit(4,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(4)">Save</button>
+    </div>
+
+    <div class="label">Base <span class="slider-value" id="val-5">-</span><span class="limit-text" id="limit-5">0–600</span></div>
+    <input type="range" min="0" max="600" id="slider-5">
+    <div class="btn-row-left calib-btns">
+      <button onclick="setLimit(5,'lower')">Set Min</button>
+      <button onclick="setLimit(5,'upper')">Set Max</button>
+      <button class="btn-primary" onclick="saveLimit(5)">Save</button>
+    </div>
+  </div>
+
+
+
+  <!-- Replay & Paths -->
+  <div class="card">
+    <div class="card-title">Replay Controls</div>
+    <div>
+      <div style="font-size:.8em;font-weight:600;color:#64748b;margin-bottom:8px">REPLAY</div>
+      <div class="label">Start From <span class="slider-value" id="start-from-label">0%</span></div>
+      <input type="range" min="0" max="100" value="0" id="start-from-slider">
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn-primary" id="replay-btn" onclick="replayActions()">▶ Play</button>
+        <button id="pause-btn" onclick="pauseReplay()" style="display:none">⏸ Pause</button>
+        <button id="resume-btn" onclick="resumeReplay()" style="display:none">▶ Resume</button>
+        <button class="btn-danger" id="stop-replay-btn" onclick="stopReplay()" style="display:none">⏹ Stop</button>
+      </div>
+    </div>
+    <progress id="replay-progress" value="0" max="100" style="display:none;margin-top:10px"></progress>
+    <div style="text-align:center;margin-top:4px">
+      <span id="replay-status" style="font-size:.8em;color:#64748b;font-weight:500"></span>
+    </div>
+    <div class="btn-row" style="margin-top:12px">
+      <button onclick="downloadPath()">⬇ Download Path</button>
+      <button onclick="document.getElementById('upload-path').click()">⬆ Upload Path</button>
+      <input type="file" id="upload-path" accept=".json" style="display:none" onchange="uploadPath(event)">
+    </div>
+  </div>
+
+  <!-- Saved Paths Library -->
+  <div class="card">
+    <div class="card-title">Saved Paths Library</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+      <input type="text" id="path-name" placeholder="Path name..." style="flex:1;padding:8px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.85em;color:#1e293b;background:#f8fafc">
+      <button class="btn-primary" onclick="savePath()">Save</button>
+    </div>
+    <div id="saved-paths-list" style="font-size:.85em;color:#475569">No saved paths</div>
+  </div>
+
+  <!-- Train & Loop -->
+  <div class="card">
+    <div class="card-title">Train &amp; Loop (Teach by Demonstration)</div>
+    <div style="font-size:.82em;color:#64748b;margin-bottom:10px">Record a path, save it, then loop it continuously. The robot will repeat the task.</div>
+    <div class="btn-row">
+      <button class="btn-success" onclick="startTrainLoop()">▶ Start Loop</button>
+      <button class="btn-danger" onclick="stopTrainLoop()">⏹ Stop Loop</button>
+    </div>
+    <div style="text-align:center;margin-top:8px">
+      <span id="loop-indicator" style="display:none;color:#10b981;font-weight:600;font-size:.85em">🔁 Looping...</span>
+      <span id="loop-count" style="display:none;color:#64748b;font-size:.8em;margin-left:8px"></span>
+    </div>
+  </div>
+
+  <!-- Multi-Joint -->
+  <div class="card">
+    <div class="card-title">Multi-Joint Control</div>
+    <div class="multi-grid">
+      <div class="multi-item"><span>Gripper</span><input type="number" id="multi-0" min="0" max="600" value="300"></div>
+      <div class="multi-item"><span>Wrist Pitch</span><input type="number" id="multi-1" min="0" max="600" value="300"></div>
+      <div class="multi-item"><span>Wrist Roll</span><input type="number" id="multi-2" min="0" max="600" value="300"></div>
+      <div class="multi-item"><span>Elbow</span><input type="number" id="multi-3" min="0" max="600" value="300"></div>
+      <div class="multi-item"><span>Shoulder</span><input type="number" id="multi-4" min="0" max="600" value="300"></div>
+      <div class="multi-item"><span>Base</span><input type="number" id="multi-5" min="0" max="600" value="300"></div>
+    </div>
+    <div style="text-align:center;margin-top:14px">
+      <button class="btn-primary" onclick="moveAllJoints()">Move All Joints</button>
+    </div>
+  </div>
+
+  <!-- Auto Pick (IK) -->
+  <div class="card" style="border:2px solid #3b82f6">
+    <div class="card-title" style="color:#1e40af">🎯 Auto Pick — Inverse Kinematics</div>
+    <div style="font-size:.8em;color:#64748b;margin-bottom:14px">
+      Enter object position &amp; dimensions. The robot calculates all motor angles and picks automatically.
+    </div>
+    <div class="pick-grid">
+      <div class="pick-field">
+        <label>Distance (cm)</label>
+        <input type="number" id="pick-dist" min="1" max="50" value="25" step="0.5">
+        <span class="pick-hint">From base centre</span>
+      </div>
+      <div class="pick-field">
+        <label>Object Height (cm)</label>
+        <input type="number" id="pick-height" min="1" max="30" value="8" step="0.5">
+        <span class="pick-hint">Height of object</span>
+      </div>
+      <div class="pick-field">
+        <label>Object Width (cm)</label>
+        <input type="number" id="pick-width" min="0.5" max="8" value="3" step="0.5">
+        <span class="pick-hint">Gripper span needed</span>
+      </div>
+      <div class="pick-field">
+        <label>Object Length (cm)</label>
+        <input type="number" id="pick-length" min="0.5" max="20" value="5" step="0.5">
+        <span class="pick-hint">Depth of object</span>
+      </div>
+      <div class="pick-field" style="grid-column:1/-1">
+        <label>Approach Angle (°)</label>
+        <input type="number" id="pick-angle" min="-90" max="90" value="0" step="5">
+        <span class="pick-hint">0 = straight ahead, +ve = left</span>
+      </div>
+    </div>
+
+    <!-- Computed angles display -->
+    <div id="pick-result" style="display:none;margin-top:14px;padding:12px;background:#f0f9ff;border-radius:10px;border:1px solid #bfdbfe">
+      <div style="font-size:.8em;font-weight:700;color:#1e40af;margin-bottom:8px">COMPUTED ANGLES</div>
+      <div id="pick-angles" style="font-size:.82em;color:#334155;line-height:1.8"></div>
+      <div id="pick-info" style="font-size:.75em;color:#64748b;margin-top:6px"></div>
+    </div>
+
+    <!-- Phase indicator -->
+    <div id="pick-phase-box" style="display:none;margin-top:10px;text-align:center">
+      <div style="font-size:.8em;font-weight:600;color:#1e40af">Phase: <span id="pick-phase-text">—</span></div>
+      <progress id="pick-progress" value="0" max="5" style="margin-top:6px"></progress>
+    </div>
+
+    <!-- Error display -->
+    <div id="pick-error" style="display:none;margin-top:10px;padding:10px;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;color:#dc2626;font-weight:600;font-size:.85em"></div>
+
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn-primary" onclick="computePick()">🧮 Calculate</button>
+      <button class="btn-success" onclick="executePick()" id="pick-exec-btn" disabled>🤖 Execute Pick</button>
+      <button class="btn-danger" onclick="stopPick()" id="pick-stop-btn" style="display:none">⏹ Stop</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== EMERGENCY STOP =====
+function emergencyStop() {
+  fetch('/home');
+  setStatus('EMERGENCY STOP');
+}
+
+// ===== JOYSTICK =====
+const joy = nipplejs.create({
+  zone: document.getElementById("joy"),
+  mode: "static",
+  position: { left: "50%", top: "50%" },
+  size: 180,
+  color: "#3b82f6"
+});
+let last = 0;
+joy.on("move", (e, d) => {
+  const now = Date.now();
+  if (now - last < 80) return;
+  last = now;
+  const x = Math.cos(d.angle.radian) * d.distance;
+  const y = Math.sin(d.angle.radian) * d.distance;
+  fetch("/joy", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ x, y })
+  });
+});
+
+// ===== STATUS POLLING — sync sliders with actual joint positions =====
+let statusPollTimer = null;
+let prevJoints = {};
+function startStatusPoll() {
+  statusPollTimer = setInterval(() => {
+    fetch('/status').then(r => r.json()).then(data => {
+      if (!data.ok) return;
+      const joints = data.joints;
+      for (let ch in joints) {
+        const i = parseInt(ch);
+        const val = Math.round(joints[ch]);
+        const slider = document.getElementById('slider-' + i);
+        const valEl = document.getElementById('val-' + i);
+        if (slider && !sliderDragging[i]) {
+          slider.value = val;
+          valEl.textContent = val;
+        }
+        // Also update multi-joint inputs
+        const multi = document.getElementById('multi-' + i);
+        if (multi) multi.value = val;
+      }
+    }).catch(() => {});
+  }, 250);
+}
+// Track which sliders the user is actively dragging
+const sliderDragging = {};
+for (let i = 0; i <= 5; i++) {
+  const slider = document.getElementById('slider-' + i);
+  slider.addEventListener('mousedown', () => { sliderDragging[i] = true; });
+  slider.addEventListener('touchstart', () => { sliderDragging[i] = true; });
+  slider.addEventListener('mouseup', () => { sliderDragging[i] = false; });
+  slider.addEventListener('touchend', () => { sliderDragging[i] = false; });
+}
+window.addEventListener('DOMContentLoaded', startStatusPoll);
+
+// ===== SPEED =====
+const speedSlider = document.getElementById('speed-slider');
+const speedValue = document.getElementById('speed-value');
+const speedText = document.getElementById('speed-text');
+speedSlider.oninput = function() {
+  speedValue.textContent = this.value;
+  fetch('/speed/' + this.value)
+    .then(r => r.json())
+    .then(data => { speedText.textContent = 'Speed: ' + data.speed.toFixed(1) + 'x'; });
+};
+
+// ===== CALIBRATION =====
+const limits = [[0,600],[0,600],[0,600],[0,600],[0,600],[0,600]];
+for (let i = 0; i <= 5; i++) {
+  const slider = document.getElementById('slider-' + i);
+  const val = document.getElementById('val-' + i);
+  slider.oninput = function() {
+    val.textContent = this.value;
+    if (+this.value < limits[i][0] || +this.value > limits[i][1]) {
+      showCalibError('Motor ' + i + ' value out of limits!');
+    } else {
+      hideCalibError();
+      fetch('/set/' + i + '/' + this.value);
+    }
+  };
+  document.getElementById('limit-' + i).textContent = limits[i][0] + '–' + limits[i][1];
+  val.textContent = slider.value;
+}
+function setLimit(idx, type) {
+  const v = parseInt(document.getElementById('slider-' + idx).value);
+  if (type === 'lower') limits[idx][0] = v;
+  if (type === 'upper') limits[idx][1] = v;
+  document.getElementById('limit-' + idx).textContent = limits[idx][0] + '–' + limits[idx][1];
+}
+function saveLimit(idx) {
+  localStorage.setItem('motor_limit_' + idx, JSON.stringify(limits[idx]));
+  setStatus('Saved limits for motor ' + idx);
+}
+window.addEventListener('DOMContentLoaded', () => {
+  for (let i = 0; i <= 5; i++) {
+    const lim = localStorage.getItem('motor_limit_' + i);
+    if (lim) {
+      limits[i] = JSON.parse(lim);
+      document.getElementById('limit-' + i).textContent = limits[i][0] + '–' + limits[i][1];
+    }
+  }
+});
+function showCalibError(msg) {
+  const e = document.getElementById('calib-errors');
+  e.textContent = msg; e.style.display = 'block';
+}
+function hideCalibError() {
+  const e = document.getElementById('calib-errors');
+  e.textContent = ''; e.style.display = 'none';
+}
+
+// ===== COLLISION WARNING =====
+function showCollisionWarning() {
+  document.getElementById('collision-box').classList.add('show');
+  setTimeout(() => document.getElementById('collision-box').classList.remove('show'), 2500);
+}
+const origFetch = window.fetch;
+window.fetch = function(url, opts) {
+  return origFetch(url, opts).then(async resp => {
+    if (url.includes('/move')) {
+      const data = await resp.clone().json().catch(()=>null);
+      if (data && data.status === 'collision') showCollisionWarning();
+    }
+    return resp;
+  });
+};
+
+// ===== RECORDING =====
+let recording = false, actions = [], recordStart = 0;
+let recordCounter = parseInt(localStorage.getItem('record_counter') || '0');
+
+function recordAction(type, data) {
+  if (!recording) return;
+  actions.push({type, data, t: Date.now() - recordStart});
+}
+function startRecording() {
+  recording = true; actions = []; recordStart = Date.now();
+  setStatus('Recording started');
+  document.getElementById('record-indicator').style.display = 'inline-block';
+}
+function stopRecording() {
+  recording = false;
+  setStatus('Recording stopped (' + actions.length + ' actions)');
+  document.getElementById('record-indicator').style.display = 'none';
+  if (actions.length > 0) autoSaveRecording();
+}
+function autoSaveRecording() {
+  recordCounter++;
+  localStorage.setItem('record_counter', recordCounter);
+  const name = 'record_' + recordCounter;
+  // Save to localStorage
+  const paths = getSavedPaths();
+  paths[name] = actions;
+  localStorage.setItem('robot_paths', JSON.stringify(paths));
+  // Save to backend (JSON + CSV)
+  fetch('/save_path', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name, actions}) }).catch(()=>{});
+  fetch('/save_path_csv', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name, actions}) }).catch(()=>{});
+  setStatus('Auto-saved as "' + name + '"');
+  renderSavedPaths();
+}
+
+// ===== REPLAY ENGINE =====
+let replaying = false, replayPaused = false, replayIdx = 0, replayTimer = null;
+
+function showReplayBtns(state) {
+  // state: 'idle', 'playing', 'paused'
+  document.getElementById('replay-btn').style.display = state === 'idle' ? '' : 'none';
+  document.getElementById('pause-btn').style.display = state === 'playing' ? '' : 'none';
+  document.getElementById('resume-btn').style.display = state === 'paused' ? '' : 'none';
+  document.getElementById('stop-replay-btn').style.display = state === 'idle' ? 'none' : '';
+}
+function replayActions() {
+  if (replaying) { setStatus('Replay already running'); return; }
+  if (!actions.length) { setStatus('No actions recorded'); return; }
+  // Auto-save before replay
+  autoSaveRecording();
+  // Start from slider position
+  const startPct = parseInt(document.getElementById('start-from-slider').value);
+  replayIdx = Math.floor(startPct / 100 * actions.length);
+  replaying = true; replayPaused = false;
+  showReplayBtns('playing');
+  setStatus('Replaying from ' + startPct + '%...');
+  const p = document.getElementById('replay-progress');
+  p.style.display = 'block'; p.value = replayIdx; p.max = actions.length;
+  runReplayStep();
+}
+function pauseReplay() {
+  replayPaused = true;
+  if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
+  showReplayBtns('paused');
+  setStatus('Paused at step ' + replayIdx + '/' + actions.length);
+  // Update start-from slider to current position
+  const pct = Math.round(replayIdx / actions.length * 100);
+  document.getElementById('start-from-slider').value = pct;
+  document.getElementById('start-from-label').textContent = pct + '%';
+}
+function resumeReplay() {
+  if (!replaying) return;
+  replayPaused = false;
+  showReplayBtns('playing');
+  setStatus('Resuming from step ' + replayIdx + '...');
+  runReplayStep();
+}
+function stopReplay() {
+  replaying = false; replayPaused = false;
+  if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
+  document.getElementById('replay-progress').style.display = 'none';
+  document.getElementById('replay-status').textContent = '';
+  showReplayBtns('idle');
+  setStatus('Replay stopped at step ' + replayIdx);
+  // Set start-from to where we stopped so next play resumes there
+  const pct = Math.round(replayIdx / actions.length * 100);
+  document.getElementById('start-from-slider').value = pct;
+  document.getElementById('start-from-label').textContent = pct + '%';
+}
+function runReplayStep() {
+  if (!replaying || replayPaused) return;
+  if (replayIdx >= actions.length) {
+    replaying = false;
+    document.getElementById('replay-progress').style.display = 'none';
+    document.getElementById('replay-status').textContent = '';
+    showReplayBtns('idle');
+    setStatus('Replay finished');
+    // Reset start-from
+    document.getElementById('start-from-slider').value = 0;
+    document.getElementById('start-from-label').textContent = '0%';
+    // Notify loop engine if looping
+    if (typeof onReplayFinished === 'function') onReplayFinished();
+    return;
+  }
+  const p = document.getElementById('replay-progress');
+  p.value = replayIdx + 1;
+  document.getElementById('replay-status').textContent = 'Step ' + (replayIdx+1) + ' / ' + actions.length;
+  const act = actions[replayIdx];
+  executeAction(act);
+  replayIdx++;
+  const delay = replayIdx < actions.length ? Math.max(80, actions[replayIdx].t - act.t) : 0;
+  replayTimer = setTimeout(runReplayStep, delay);
+}
+function executeAction(act) {
+  if (act.type === 'slider') {
+    fetch('/set/' + act.data.idx + '/' + act.data.value);
+    document.getElementById('slider-' + act.data.idx).value = act.data.value;
+    document.getElementById('val-' + act.data.idx).textContent = act.data.value;
+  }
+  if (act.type === 'joy') {
+    fetch('/joy', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(act.data) });
+  }
+  if (act.type === 'button') {
+    if (act.data.action === 'grip') fetch('/grip/' + act.data.state);
+    if (act.data.action === 'preset') {
+      if (act.data.type === 'home') fetch('/home');
+      if (act.data.type === 'open') fetch('/grip/open');
+      if (act.data.type === 'close') fetch('/grip/close');
+    }
+  }
+}
+// Update start-from label
+document.getElementById('start-from-slider').oninput = function() {
+  document.getElementById('start-from-label').textContent = this.value + '%';
+};
+for (let i = 0; i <= 5; i++) {
+  document.getElementById('slider-' + i).addEventListener('input', function() {
+    recordAction('slider', {idx:i, value:this.value});
+  });
+}
+joy.on('move', (e, d) => {
+  recordAction('joy', { x: Math.cos(d.angle.radian)*d.distance, y: Math.sin(d.angle.radian)*d.distance });
+});
+
+// ===== PRESETS & GRIP =====
+function setPreset(type) {
+  recordAction('button', {action:'preset', type});
+  if (type === 'home') fetch('/home').then(() => setStatus('Moved to HOME'));
+  if (type === 'open') fetch('/grip/open').then(() => setStatus('Gripper OPEN'));
+  if (type === 'close') fetch('/grip/close').then(() => setStatus('Gripper CLOSE'));
+}
+function setGrip(state) {
+  recordAction('button', {action:'grip', state});
+  fetch('/grip/' + state).then(() => setStatus('Gripper ' + state.toUpperCase()));
+}
+
+// ===== MULTI-JOINT =====
+function moveAllJoints() {
+  const vals = [];
+  for (let i = 0; i <= 5; i++) vals.push(parseInt(document.getElementById('multi-' + i).value));
+  fetch('/set_all', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({joints:vals}) })
+    .then(r => r.json()).then(d => setStatus(d.ok ? 'All joints moved' : 'Move failed'));
+}
+
+// ===== DOWNLOAD / UPLOAD PATHS =====
+function downloadPath() {
+  if (!actions.length) { setStatus('No path to download'); return; }
+  const blob = new Blob([JSON.stringify(actions, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'robot_path_' + new Date().toISOString().slice(0,19).replace(/:/g,'-') + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus('Path downloaded');
+}
+function uploadPath(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const loaded = JSON.parse(e.target.result);
+      if (Array.isArray(loaded)) {
+        actions = loaded;
+        setStatus('Path loaded (' + actions.length + ' actions)');
+      } else {
+        setStatus('Invalid path file');
+      }
+    } catch(err) { setStatus('Error reading file'); }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ===== SAVED PATHS LIBRARY =====
+function getSavedPaths() {
+  try { return JSON.parse(localStorage.getItem('robot_paths') || '{}'); } catch(e) { return {}; }
+}
+function renderSavedPaths() {
+  const paths = getSavedPaths();
+  const keys = Object.keys(paths);
+  const el = document.getElementById('saved-paths-list');
+  if (!keys.length) { el.innerHTML = 'No saved paths'; return; }
+  el.innerHTML = keys.map(k => {
+    const n = paths[k].length;
+    return `<div style="display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #f1f5f9">
+      <span style="flex:1;font-weight:600;color:#1e293b">${k}</span>
+      <span style="color:#94a3b8;font-size:.78em">${n} actions</span>
+      <button style="padding:4px 10px;font-size:.72em" onclick="loadPath('${k}')">Load</button>
+      <button class="btn-primary" style="padding:4px 10px;font-size:.72em" onclick="actions=getSavedPaths()['${k}'];replayActions()">Play</button>
+      <button class="btn-danger" style="padding:4px 10px;font-size:.72em" onclick="deletePath('${k}')">Del</button>
+    </div>`;
+  }).join('');
+}
+function savePath() {
+  const name = document.getElementById('path-name').value.trim();
+  if (!name) { setStatus('Enter a path name'); return; }
+  if (!actions.length) { setStatus('No path to save'); return; }
+  const paths = getSavedPaths();
+  paths[name] = actions;
+  localStorage.setItem('robot_paths', JSON.stringify(paths));
+  document.getElementById('path-name').value = '';
+  setStatus('Path "' + name + '" saved');
+  renderSavedPaths();
+  // Also save to backend
+  fetch('/save_path', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, actions}) }).catch(()=>{});
+}
+function loadPath(name) {
+  const paths = getSavedPaths();
+  if (paths[name]) {
+    actions = paths[name];
+    setStatus('Loaded "' + name + '" (' + actions.length + ' actions)');
+  }
+}
+function deletePath(name) {
+  const paths = getSavedPaths();
+  delete paths[name];
+  localStorage.setItem('robot_paths', JSON.stringify(paths));
+  setStatus('Deleted "' + name + '"');
+  renderSavedPaths();
+}
+window.addEventListener('DOMContentLoaded', renderSavedPaths);
+
+// ===== TRAIN & LOOP =====
+let looping = false, loopCount = 0;
+function onReplayFinished() {
+  // Called when a single replay cycle ends — used for loop mode
+  if (looping) {
+    setTimeout(runLoop, 500);
+  }
+}
+function startTrainLoop() {
+  if (replaying) { setStatus('Stop current replay first'); return; }
+  if (!actions.length) { setStatus('No path to loop'); return; }
+  looping = true; loopCount = 0;
+  document.getElementById('loop-indicator').style.display = 'inline';
+  document.getElementById('loop-count').style.display = 'inline';
+  runLoop();
+}
+function stopTrainLoop() {
+  looping = false;
+  stopReplay();
+  document.getElementById('loop-indicator').style.display = 'none';
+  document.getElementById('loop-count').style.display = 'none';
+  setStatus('Loop stopped after ' + loopCount + ' cycles');
+}
+function runLoop() {
+  if (!looping) return;
+  loopCount++;
+  document.getElementById('loop-count').textContent = 'Cycle: ' + loopCount;
+  // Use the replay engine with start-from 0
+  document.getElementById('start-from-slider').value = 0;
+  document.getElementById('start-from-label').textContent = '0%';
+  replayIdx = 0;
+  replaying = true; replayPaused = false;
+  showReplayBtns('playing');
+  const p = document.getElementById('replay-progress');
+  p.style.display = 'block'; p.value = 0; p.max = actions.length;
+  runReplayStep();
+}
+
+// ===== STATUS =====
+function setStatus(msg) {
+  const el = document.getElementById('status-text');
+  el.textContent = 'Status: ' + msg;
+  setTimeout(() => { el.textContent = 'Status: Ready'; }, 2500);
+}
+
+// ===== AUTO PICK (IK) =====
+let pickData = null; // last computed pick result
+let pickPollTimer = null;
+
+function getPickInputs() {
+  return {
+    distance: parseFloat(document.getElementById('pick-dist').value),
+    height:   parseFloat(document.getElementById('pick-height').value),
+    width:    parseFloat(document.getElementById('pick-width').value),
+    length:   parseFloat(document.getElementById('pick-length').value),
+    angle:    parseFloat(document.getElementById('pick-angle').value),
+  };
+}
+
+function computePick() {
+  const params = getPickInputs();
+  document.getElementById('pick-error').style.display = 'none';
+  document.getElementById('pick-result').style.display = 'none';
+  document.getElementById('pick-exec-btn').disabled = true;
+
+  fetch('/auto_pick', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({...params, execute: false})
+  }).then(r => r.json()).then(data => {
+    if (!data.ok) {
+      document.getElementById('pick-error').textContent = data.error;
+      document.getElementById('pick-error').style.display = 'block';
+      pickData = null;
+      return;
+    }
+    pickData = data;
+    // Show computed angles
+    const anglesEl = document.getElementById('pick-angles');
+    let html = '';
+    const labels = {pre_grasp:'Pre-Grasp', grasp:'Grasp', lift:'Lift'};
+    for (const [phase, angles] of Object.entries(data.angles)) {
+      html += `<div style="margin-bottom:6px"><strong>${labels[phase]||phase}:</strong> `;
+      html += `Base ${angles.base_deg}° · Shoulder ${angles.shoulder_deg}° · `;
+      html += `Elbow ${angles.elbow_deg}° · Wrist ${angles.wrist_deg}°</div>`;
+    }
+    anglesEl.innerHTML = html;
+
+    const info = data.info;
+    document.getElementById('pick-info').textContent =
+      `Grasp height: ${info.grasp_height_cm}cm | Max reach: ${info.max_reach_cm}cm | Min dist: ${info.min_dist_cm}cm`;
+
+    document.getElementById('pick-result').style.display = 'block';
+    document.getElementById('pick-exec-btn').disabled = false;
+    setStatus('IK computed — ready to execute');
+  }).catch(err => {
+    document.getElementById('pick-error').textContent = 'Network error';
+    document.getElementById('pick-error').style.display = 'block';
+  });
+}
+
+function executePick() {
+  const params = getPickInputs();
+  document.getElementById('pick-error').style.display = 'none';
+  document.getElementById('pick-exec-btn').disabled = true;
+  document.getElementById('pick-stop-btn').style.display = '';
+
+  const phaseBox = document.getElementById('pick-phase-box');
+  phaseBox.style.display = 'block';
+  document.getElementById('pick-progress').value = 0;
+  document.getElementById('pick-phase-text').textContent = 'Starting...';
+
+  fetch('/auto_pick', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({...params, execute: true})
+  }).then(r => r.json()).then(data => {
+    if (!data.ok) {
+      document.getElementById('pick-error').textContent = data.error;
+      document.getElementById('pick-error').style.display = 'block';
+      document.getElementById('pick-phase-box').style.display = 'none';
+      document.getElementById('pick-exec-btn').disabled = false;
+      document.getElementById('pick-stop-btn').style.display = 'none';
+      return;
+    }
+    setStatus('Pick sequence running...');
+    startPickPoll();
+  }).catch(err => {
+    document.getElementById('pick-error').textContent = 'Network error';
+    document.getElementById('pick-error').style.display = 'block';
+  });
+}
+
+function stopPick() {
+  fetch('/stop_pick').then(() => {
+    setStatus('Pick stopped');
+    stopPickPoll();
+    document.getElementById('pick-exec-btn').disabled = false;
+    document.getElementById('pick-stop-btn').style.display = 'none';
+    document.getElementById('pick-phase-box').style.display = 'none';
+  });
+}
+
+const PHASE_LABELS = {
+  '1_open_gripper': 'Opening Gripper',
+  '2_pre_grasp':    'Moving to Pre-Grasp',
+  '3_approach':     'Approaching Object',
+  '4_close_grip':   'Gripping Object',
+  '5_lift':         'Lifting Object',
+  'done':           'Pick Complete ✓',
+  'stopped':        'Stopped',
+};
+const PHASE_INDEX = {'1_open_gripper':1, '2_pre_grasp':2, '3_approach':3, '4_close_grip':4, '5_lift':5, 'done':5};
+
+function startPickPoll() {
+  if (pickPollTimer) clearInterval(pickPollTimer);
+  pickPollTimer = setInterval(() => {
+    fetch('/status').then(r => r.json()).then(data => {
+      const phase = data.pick_phase || '';
+      document.getElementById('pick-phase-text').textContent = PHASE_LABELS[phase] || phase || '—';
+      document.getElementById('pick-progress').value = PHASE_INDEX[phase] || 0;
+      if (phase === 'done' || phase === 'stopped' || phase === '') {
+        stopPickPoll();
+        document.getElementById('pick-exec-btn').disabled = false;
+        document.getElementById('pick-stop-btn').style.display = 'none';
+        if (phase === 'done') {
+          setStatus('Object picked and held!');
+          setTimeout(() => {
+            document.getElementById('pick-phase-box').style.display = 'none';
+          }, 3000);
+        }
+      }
+    }).catch(() => {});
+  }, 300);
+}
+
+function stopPickPoll() {
+  if (pickPollTimer) { clearInterval(pickPollTimer); pickPollTimer = null; }
+}
+</script>
+</body>
+</html>
